@@ -1,3 +1,9 @@
+/* Google Fonts — Inter (UI) + JetBrains Mono (data) + Noto Sans Devanagari (Hindi).
+   CSS requires @import to come before every other statement, so this has to stay
+   above the @tailwind directives. Below them PostCSS drops it and all three
+   families silently fall back to system fonts. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -9,9 +15,6 @@
    JetBrains Mono for all data numbers — faster scanning (Cognitive Load Theory)
    All colours HSL so Tailwind opacity utilities work.
    ─────────────────────────────────────────────────────────────────────────── */
-
-/* Google Fonts — Inter (UI) + JetBrains Mono (data) */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500;700&display=swap');
 
 @layer base {
   :root {
