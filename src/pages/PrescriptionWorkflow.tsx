@@ -1,7 +1,7 @@
 /**
  * PrescriptionWorkflow — streamlined 3-step POS flow
  * Step 1: Select/create customer
- * Step 2: Upload bill or enter manually → OCR extract → editable fields
+ * Step 2: Upload bill or enter the prescription details manually
  * Step 3: Set reminder
  */
 import { useRef, useState } from 'react';
