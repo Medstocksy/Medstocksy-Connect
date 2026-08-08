@@ -9,11 +9,29 @@ const SUPABASE_KEY =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
   (import.meta.env as Record<string, string | undefined>)['VITE_SUPABASE_ANON_KEY'];
 
-if (!SUPABASE_URL || !SUPABASE_KEY) {
-  throw new Error(
-    'Missing Supabase env vars. Set VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY) in .env.'
+/**
+ * Whether the Supabase env vars are present.
+ *
+ * This deliberately does NOT throw. These values are read while this module is
+ * being evaluated, which happens before React mounts — so throwing here kills
+ * the whole app and the browser shows a blank white page with only a console
+ * message. App.tsx checks this flag and renders a setup screen instead, so a
+ * missing .env explains itself.
+ */
+export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
+if (!isSupabaseConfigured) {
+  console.error(
+    'Missing Supabase env vars. Copy .env.example to .env and set ' +
+    'VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY).'
   );
 }
+
+// Placeholders keep createClient() from throwing on an invalid URL so the app
+// can boot far enough to render the setup screen. No request is ever made:
+// App.tsx short-circuits before any query runs.
+const CLIENT_URL = SUPABASE_URL || 'https://placeholder.supabase.co';
+const CLIENT_KEY = SUPABASE_KEY || 'placeholder-key';
 
 /**
  * Single Supabase client shared with the parent inventory app
@@ -23,7 +41,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
  * If the user signs into the inventory app, opening medcrm in the same browser
  * picks up the session automatically — no second login.
  */
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_KEY, {
+export const supabase = createClient<Database>(CLIENT_URL, CLIENT_KEY, {
   auth: {
     storage: localStorage,
     persistSession: true,
