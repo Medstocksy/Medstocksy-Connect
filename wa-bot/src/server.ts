@@ -17,7 +17,10 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import cors from 'cors';
 import qrcodeTerminal from 'qrcode-terminal';
 import { createClient as createSupabase, type SupabaseClient } from '@supabase/supabase-js';
-import { create, type Client, type Message } from '@open-wa/wa-automate';
+import {
+  create, NotificationLanguage,
+  type Client, type Message, type ContactId,
+} from '@open-wa/wa-automate';
 
 // ─── Config ─────────────────────────────────────────────────────────────────
 const PORT = Number(process.env.PORT ?? 3001);
@@ -55,7 +58,9 @@ async function startWA(): Promise<void> {
       blockCrashLogs: true,
       disableSpins: true,
       headless: true,
-      hostNotificationLang: 'EN',
+      // 'EN' is not a member of NotificationLanguage — the closest English
+      // option the library actually accepts is en-gb.
+      hostNotificationLang: NotificationLanguage.ENGB,
       logConsole: false,
       qrTimeout: 0,
       popup: false,
@@ -69,7 +74,9 @@ async function startWA(): Promise<void> {
           // any operator that wants to render it manually.
         }
       },
-      qrFormat: 'base64',
+      // No qrFormat override: QRFormat only accepts png/jpeg/webm, so the
+      // previous 'base64' was never a valid value. qrCallback delivers the QR
+      // as a base64 data URI regardless, which is what currentQR stores.
     });
 
     ready = true;
@@ -214,10 +221,12 @@ app.post('/reset', requireAuth, async (_req, res) => {
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
 // ─── helpers ────────────────────────────────────────────────────────────────
-function toChatId(phone: string): string {
+function toChatId(phone: string): ContactId {
   const digits = phone.replace(/\D/g, '');
   if (!digits) throw new Error('Invalid phone number');
-  return `${digits}@c.us`;
+  // ContactId is a branded `${number}@c.us`; the digits-only guard above is
+  // what makes this assertion sound.
+  return `${digits}@c.us` as ContactId;
 }
 
 // Bonus: if Supabase is configured, expose a /audit endpoint the CRM can call

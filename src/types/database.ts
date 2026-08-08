@@ -221,6 +221,19 @@ export interface Database {
         Row: { customer_id: string; pharmacy_id: string; visit_count: number; lifetime_value: number; last_visit_at: string | null; avg_days_between_visits: number | null };
       };
       crm_customer_auto_tags: { Row: { customer_id: string; pharmacy_id: string; tag: string } };
+      /** crm_customers joined with stats + auto-tags. Stats columns are null
+       *  for customers with no sales yet (LEFT JOIN). */
+      crm_customers_enriched: {
+        Row: Database['public']['Tables']['crm_customers']['Row'] & {
+          visit_count: number | null;
+          lifetime_value: number | null;
+          last_visit_at: string | null;
+          avg_days_between_visits: number | null;
+          auto_tags_json: string[];
+          /** Generated tsvector column, serialised as text over the wire. */
+          fts?: string;
+        };
+      };
       crm_whatsapp_health: {
         Row: {
           pharmacy_id: string; rate_limit_per_hour: number; sends_last_hour: number;
@@ -233,6 +246,22 @@ export interface Database {
       crm_is_member: { Args: { p_pharmacy_id: string }; Returns: boolean };
       crm_my_role: { Args: { p_pharmacy_id: string }; Returns: MemberRole };
       crm_can_send_now: { Args: { p_pharmacy_id: string }; Returns: boolean };
+      /** Server-side segment filter + search + sort + pagination.
+       *  Filters BEFORE paginating, so `total` is the segment count. */
+      crm_list_customers: {
+        Args: {
+          p_pharmacy_id: string;
+          p_segment?: string;
+          p_search?: string | null;
+          p_sort?: string;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: {
+          total: number;
+          rows: Database['public']['Views']['crm_customers_enriched']['Row'][];
+        };
+      };
     };
     Enums: {
       crm_member_role: MemberRole;

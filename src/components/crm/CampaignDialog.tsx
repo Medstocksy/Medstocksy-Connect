@@ -136,7 +136,7 @@ export function CampaignDialog({ open, onOpenChange, campaign, initialSegmentKey
       setTemplateId(templates[0]?.id ?? '');
       setScheduledFor('');
     }
-  }, [open, isEdit, campaign, templates]);
+  }, [open, isEdit, campaign, templates, initialSegmentKey]);
 
   const overThreshold = pharmacy
     ? recipientCount > pharmacy.bulk_approval_threshold

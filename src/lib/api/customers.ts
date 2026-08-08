@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { Tables, Inserts } from '@/lib/supabase';
+import type { Database } from '@/types/database';
 import type { TagKey } from '@/components/ui/tag';
 
 export type Customer = Tables<'crm_customers'>;
@@ -25,6 +26,22 @@ const SEGMENT_TO_TAG: Record<string, TagKey> = {
 
 export type CustomerSort = 'newest' | 'oldest' | 'name' | 'recent_visit' | 'top_spend';
 
+type ListCustomersFn = Database['public']['Functions']['crm_list_customers'];
+
+/** `supabase.rpc()` can't type itself here: our hand-written Database type
+ *  doesn't satisfy postgrest's GenericSchema (tables lack `Relationships`, and
+ *  some use `Insert: never`), which collapses rpc's argument type to `never`.
+ *  Until database.ts is regenerated, bridge it with the real signature rather
+ *  than an `any` cast, so this call site stays type-checked. */
+function rpcListCustomers(args: ListCustomersFn['Args']) {
+  return (supabase as unknown as {
+    rpc: (fn: string, args: ListCustomersFn['Args']) => Promise<{
+      data: ListCustomersFn['Returns'] | null;
+      error: { message: string } | null;
+    }>;
+  }).rpc('crm_list_customers', args);
+}
+
 export async function listCustomers(opts: {
   pharmacyId: string;
   search?: string;
@@ -34,83 +51,47 @@ export async function listCustomers(opts: {
   offset?: number;
 }): Promise<{ rows: CustomerWithStats[]; total: number }> {
   const { pharmacyId, search, segment = 'all', sort = 'newest', limit = 25, offset = 0 } = opts;
-  // Server-side sorts go through .order(); 'recent_visit' / 'top_spend' use
-  // crm_customer_stats which lives in a separate view, so we sort those
-  // client-side after the fetch.
-  let query = supabase
-    .from('crm_customers')
-    .select('*', { count: 'exact' })
-    .eq('pharmacy_id', pharmacyId)
-    .range(offset, offset + limit - 1);
-  if (sort === 'newest')      query = query.order('created_at', { ascending: false });
-  else if (sort === 'oldest') query = query.order('created_at', { ascending: true });
-  else if (sort === 'name')   query = query.order('name', { ascending: true });
-  else                        query = query.order('created_at', { ascending: false });
 
-  if (search) {
-    // ILIKE on name OR phone — RLS already restricts to pharmacy
-    query = query.or(`name.ilike.%${search}%,phone.ilike.%${search}%`);
-  }
-
-  if (segment === 'optout') {
-    query = query.eq('whatsapp_opted_in', false);
-  }
-
-  const { data: rawData, count, error } = await query;
+  // crm_list_customers filters, sorts and paginates in one pass over
+  // crm_customers_enriched (customers + stats + auto-tags). Doing this on the
+  // server is what makes `total` the *segment* count and lets 'chronic'
+  // (a manual crm_tags row, not an auto-tag) participate in filtering at all.
+  const { data, error } = await rpcListCustomers({
+    p_pharmacy_id: pharmacyId,
+    p_segment: segment,
+    p_search: search?.trim() ? search.trim() : null,
+    p_sort: sort,
+    p_limit: limit,
+    p_offset: offset,
+  });
   if (error) throw error;
-  const data = (rawData ?? []) as unknown as Customer[];
 
-  const customerIds = data.map((c) => c.id);
-  if (customerIds.length === 0) return { rows: [], total: count ?? 0 };
+  const payload = data ?? { total: 0, rows: [] };
 
-  // Stats + auto-tags in two parallel calls
-  const [statsRes, autoTagsRes] = await Promise.all([
-    supabase.from('crm_customer_stats').select('*').in('customer_id', customerIds),
-    supabase.from('crm_customer_auto_tags').select('*').in('customer_id', customerIds),
-  ]);
+  const rows: CustomerWithStats[] = (payload.rows ?? []).map((row) => {
+    const {
+      visit_count, lifetime_value, last_visit_at, avg_days_between_visits,
+      auto_tags_json, fts: _fts, ...customer
+    } = row;
 
-  if (statsRes.error) throw statsRes.error;
-  if (autoTagsRes.error) throw autoTagsRes.error;
+    return {
+      ...(customer as Customer),
+      // The stats view LEFT JOINs, so a customer with no sales has all-null
+      // stats columns rather than a zeroed row. Preserve the null.
+      stats: visit_count === null ? null : {
+        customer_id: customer.id,
+        visit_count,
+        lifetime_value: lifetime_value ?? 0,
+        last_visit_at,
+        avg_days_between_visits,
+      },
+      auto_tags: (auto_tags_json ?? [])
+        .map((tag) => SEGMENT_TO_TAG[tag])
+        .filter((tag): tag is TagKey => !!tag),
+    };
+  });
 
-  const statsRows = (statsRes.data ?? []) as unknown as CustomerStats[];
-  const tagRows = (autoTagsRes.data ?? []) as unknown as { customer_id: string; tag: string }[];
-
-  const statsMap = new Map(statsRows.map((s) => [s.customer_id, s]));
-  const tagsMap = new Map<string, TagKey[]>();
-  for (const row of tagRows) {
-    const tagKey = SEGMENT_TO_TAG[row.tag];
-    if (!tagKey) continue;
-    const list = tagsMap.get(row.customer_id) ?? [];
-    list.push(tagKey);
-    tagsMap.set(row.customer_id, list);
-  }
-
-  let rows: CustomerWithStats[] = data
-    .map((c) => ({
-      ...c,
-      stats: statsMap.get(c.id) ?? null,
-      auto_tags: tagsMap.get(c.id) ?? [],
-    }))
-    .filter((c) => {
-      if (segment === 'all' || segment === 'optout') return true;
-      if (segment === 'chronic') return false; // chronic is manual tag (TODO: join crm_tags)
-      return c.auto_tags.includes(SEGMENT_TO_TAG[segment]!);
-    });
-
-  // Client-side sorts that depend on the stats view.
-  if (sort === 'recent_visit') {
-    rows = rows.slice().sort((a, b) => {
-      const av = a.stats?.last_visit_at ?? '';
-      const bv = b.stats?.last_visit_at ?? '';
-      return bv.localeCompare(av);
-    });
-  } else if (sort === 'top_spend') {
-    rows = rows.slice().sort((a, b) =>
-      (b.stats?.lifetime_value ?? 0) - (a.stats?.lifetime_value ?? 0)
-    );
-  }
-
-  return { rows, total: count ?? 0 };
+  return { rows, total: payload.total ?? 0 };
 }
 
 /** Find an existing PRIMARY customer for the given phone, scoped to this

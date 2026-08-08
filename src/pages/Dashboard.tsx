@@ -418,7 +418,7 @@ export default function Dashboard() {
     id: string;
     scheduled_for: string;
     status: string;
-    variables?: Record<string, any> | null;
+    variables?: Record<string, string> | null;
     customer: { id: string; name: string; phone: string; whatsapp_opted_in: boolean };
     template: { name: string; body: string };
   }
