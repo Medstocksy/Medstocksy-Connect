@@ -9,6 +9,25 @@ export interface SegmentMetadata {
   dark?: boolean;
 }
 
+/** The four boundaries that decide the auto-segments, configured per pharmacy
+ *  in Settings → Segments. Mirrors the columns on crm_pharmacies that
+ *  crm_customer_auto_tags reads. */
+export interface SegmentThresholds {
+  newWithinDays: number;
+  repeatMinVisits: number;
+  inactiveAfterDays: number;
+  highValueThreshold: number;
+}
+
+/** Matches the DB column defaults, i.e. the values that were hardcoded in the
+ *  auto-tags view before they became configurable. */
+export const DEFAULT_SEGMENT_THRESHOLDS: SegmentThresholds = {
+  newWithinDays: 7,
+  repeatMinVisits: 2,
+  inactiveAfterDays: 30,
+  highValueThreshold: 10000,
+};
+
 /** Guaranteed-present "all customers" segment. Exported so lookups always
  *  have a non-undefined fallback (Record<string,…> access is optional under
  *  strict mode). */

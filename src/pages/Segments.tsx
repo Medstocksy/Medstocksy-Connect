@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -10,6 +10,7 @@ import { useActivePharmacy } from '@/contexts/PharmacyContext';
 import { useT } from '@/contexts/LanguageContext';
 import { supabase } from '@/lib/supabase';
 import { listCustomers } from '@/lib/api/customers';
+import { DEFAULT_SEGMENT_THRESHOLDS, type SegmentThresholds } from '@/lib/crm/segments';
 import { cn, formatINR, relativeTime } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -37,13 +38,17 @@ interface SegmentDef {
   canSend: boolean;
 }
 
-const SEGMENT_DEFS: SegmentDef[] = [
+/** Built from the pharmacy's own thresholds so the criteria shown on each card
+ *  match what the database actually applies. */
+function buildSegmentDefs(cfg: SegmentThresholds): SegmentDef[] {
+  const money = formatINR(cfg.highValueThreshold);
+  return [
   {
     key: 'new',
     icon: UserCheck,
     label: 'New Customers',
-    desc: 'First purchase in last 7 days',
-    criteria: 'First purchase ≤ 7 days ago',
+    desc: `First purchase in last ${cfg.newWithinDays} days`,
+    criteria: `First purchase ≤ ${cfg.newWithinDays} days ago`,
     typicalPct: '5–10%',
     useCase: 'Welcome campaigns',
     help: 'Best for: welcome flow',
@@ -57,8 +62,8 @@ const SEGMENT_DEFS: SegmentDef[] = [
     key: 'repeat',
     icon: RotateCcw,
     label: 'Repeat Customers',
-    desc: '2 or more purchases',
-    criteria: 'Purchase count ≥ 2',
+    desc: `${cfg.repeatMinVisits} or more purchases`,
+    criteria: `Purchase count ≥ ${cfg.repeatMinVisits}`,
     typicalPct: '30–40%',
     useCase: 'Loyalty offers',
     help: 'Best for: loyalty offers',
@@ -72,8 +77,8 @@ const SEGMENT_DEFS: SegmentDef[] = [
     key: 'inactive',
     icon: TrendingDown,
     label: 'Inactive',
-    desc: 'No purchase in 30+ days',
-    criteria: 'Last visit > 30 days ago',
+    desc: `No purchase in ${cfg.inactiveAfterDays}+ days`,
+    criteria: `Last visit > ${cfg.inactiveAfterDays} days ago`,
     typicalPct: '15–20%',
     useCase: 'Win-back campaigns',
     help: 'Best for: win-back',
@@ -87,8 +92,8 @@ const SEGMENT_DEFS: SegmentDef[] = [
     key: 'high_value',
     icon: Crown,
     label: 'High Spenders',
-    desc: 'Lifetime spend > ₹10,000',
-    criteria: 'Lifetime value > ₹10,000',
+    desc: `Lifetime spend ≥ ${money}`,
+    criteria: `Lifetime value ≥ ${money}`,
     typicalPct: '10–15%',
     useCase: 'Premium offers',
     help: 'Best for: premium offers',
@@ -128,7 +133,8 @@ const SEGMENT_DEFS: SegmentDef[] = [
     iconBg: 'bg-tag-optout-bg',
     canSend: false,
   },
-];
+  ];
+}
 
 // ─── Customer drawer ────────────────────────────────────────────────────────
 interface CustomerDrawerProps {
@@ -827,16 +833,48 @@ export default function Segments() {
     },
   });
 
+  // Segment boundaries are per-pharmacy (Settings → Segments), so the criteria
+  // on each card have to come from the same numbers the database applies.
+  const { data: thresholds } = useQuery<SegmentThresholds>({
+    queryKey: ['segment-thresholds', pharmacyId],
+    enabled: !!pharmacyId,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('crm_pharmacies')
+        .select('new_within_days, repeat_min_visits, inactive_after_days, high_value_threshold')
+        .eq('id', pharmacyId)
+        .maybeSingle();
+      if (error) throw error;
+      const row = data as unknown as {
+        new_within_days: number; repeat_min_visits: number;
+        inactive_after_days: number; high_value_threshold: number;
+      } | null;
+      if (!row) return DEFAULT_SEGMENT_THRESHOLDS;
+      return {
+        newWithinDays: row.new_within_days,
+        repeatMinVisits: row.repeat_min_visits,
+        inactiveAfterDays: row.inactive_after_days,
+        highValueThreshold: row.high_value_threshold,
+      };
+    },
+  });
+
+  const segmentDefs = useMemo(
+    () => buildSegmentDefs(thresholds ?? DEFAULT_SEGMENT_THRESHOLDS),
+    [thresholds]
+  );
+
   const openCampaign = (segKey: string) => {
     setCampaignSegment(segKey);
     setCampaignDialogOpen(true);
   };
 
-  const drawerDef = drawerSegment ? SEGMENT_DEFS.find((d) => d.key === drawerSegment) : null;
+  const drawerDef = drawerSegment ? segmentDefs.find((d) => d.key === drawerSegment) : null;
 
   // Summary stats
   const totalCustomers = counts?.total ?? 0;
-  const activeSegments = SEGMENT_DEFS.filter((d) => d.key !== 'optout' && (counts?.[d.key] ?? 0) > 0).length;
+  const activeSegments = segmentDefs.filter((d) => d.key !== 'optout' && (counts?.[d.key] ?? 0) > 0).length;
 
   return (
     <div className="space-y-6">
@@ -895,7 +933,7 @@ export default function Segments() {
           Pre-built Segments
         </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SEGMENT_DEFS.map((def, i) => (
+          {segmentDefs.map((def, i) => (
             <SegmentCard
               key={def.key}
               def={def}

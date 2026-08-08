@@ -6,7 +6,7 @@ import {
   Loader2, CheckCircle2, AlertTriangle, LogOut, Trash2,
   Building2, MessageCircle, User as UserIcon, ShieldAlert, Sliders, Globe,
   ImagePlus, X as XIcon, Sun, Moon, Monitor, Palette,
-  Info, Mail, BellRing,
+  Info, Mail, BellRing, Users,
 } from 'lucide-react';
 import { useActivePharmacy, usePharmacy } from '@/contexts/PharmacyContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -22,12 +22,13 @@ import { Button } from '@/components/ui/button';
 import medstocksyLogo from '@/assets/brand/medstocksy.png';
 
 type Pharmacy = Tables<'crm_pharmacies'>;
-type SectionKey = 'general' | 'preferences' | 'whatsapp' | 'account' | 'about' | 'danger';
+type SectionKey = 'general' | 'preferences' | 'whatsapp' | 'segments' | 'account' | 'about' | 'danger';
 
-const SECTIONS: { key: SectionKey; icon: typeof Building2; titleKey: 'settings.section.general' | 'settings.section.preferences' | 'settings.section.whatsapp' | 'settings.section.account' | 'settings.section.about' | 'settings.section.danger'; adminOnly?: boolean }[] = [
+const SECTIONS: { key: SectionKey; icon: typeof Building2; titleKey: 'settings.section.general' | 'settings.section.preferences' | 'settings.section.whatsapp' | 'settings.section.segments' | 'settings.section.account' | 'settings.section.about' | 'settings.section.danger'; adminOnly?: boolean }[] = [
   { key: 'general', icon: Building2, titleKey: 'settings.section.general' },
   { key: 'preferences', icon: Sliders, titleKey: 'settings.section.preferences' },
   { key: 'whatsapp', icon: MessageCircle, titleKey: 'settings.section.whatsapp' },
+  { key: 'segments', icon: Users, titleKey: 'settings.section.segments' },
   { key: 'account', icon: UserIcon, titleKey: 'settings.section.account' },
   { key: 'about', icon: Info, titleKey: 'settings.section.about' },
   { key: 'danger', icon: ShieldAlert, titleKey: 'settings.section.danger', adminOnly: true },
@@ -87,6 +88,7 @@ export default function Settings() {
                 {section === 'general' && <PharmacySection pharmacy={pharmacy} canEdit={isAdmin} />}
                 {section === 'preferences' && <PreferencesSection />}
                 {section === 'whatsapp' && <WhatsAppSection pharmacy={pharmacy} canEdit={isAdmin} />}
+                {section === 'segments' && <SegmentsSection pharmacy={pharmacy} canEdit={isAdmin} />}
                 {section === 'account' && <AccountSection />}
                 {section === 'about' && <AboutSection />}
                 {section === 'danger' && isAdmin && <DangerZone pharmacy={pharmacy} />}
@@ -447,6 +449,122 @@ function SegmentButton({
     >
       {children}
     </button>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SEGMENTS — the boundaries that decide which auto-tag a customer gets.
+// These drive crm_customer_auto_tags, so a change here re-segments every
+// customer immediately (the tags are computed, not stored).
+// ─────────────────────────────────────────────────────────────────────────────
+function SegmentsSection({ pharmacy, canEdit }: SectionProps) {
+  const t = useT();
+  const qc = useQueryClient();
+  const [newDays, setNewDays] = useState(pharmacy.new_within_days);
+  const [repeatVisits, setRepeatVisits] = useState(pharmacy.repeat_min_visits);
+  const [inactiveDays, setInactiveDays] = useState(pharmacy.inactive_after_days);
+  const [highValue, setHighValue] = useState(pharmacy.high_value_threshold);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNewDays(pharmacy.new_within_days);
+    setRepeatVisits(pharmacy.repeat_min_visits);
+    setInactiveDays(pharmacy.inactive_after_days);
+    setHighValue(pharmacy.high_value_threshold);
+  }, [pharmacy]);
+
+  const dirty =
+    newDays !== pharmacy.new_within_days ||
+    repeatVisits !== pharmacy.repeat_min_visits ||
+    inactiveDays !== pharmacy.inactive_after_days ||
+    highValue !== pharmacy.high_value_threshold;
+
+  const save = useMutation({
+    mutationFn: async () => {
+      // Mirrors the CHECK constraint on crm_pharmacies so the user gets a
+      // readable message instead of a Postgres constraint violation.
+      if (newDays < 1 || newDays > 365) throw new Error('"New" window must be between 1 and 365 days.');
+      if (repeatVisits < 2 || repeatVisits > 100) throw new Error('Repeat visits must be between 2 and 100.');
+      if (inactiveDays < 7 || inactiveDays > 730) throw new Error('Inactive window must be between 7 and 730 days.');
+      if (highValue < 0) throw new Error('High-value threshold cannot be negative.');
+      if (inactiveDays <= newDays) throw new Error('Inactive window must be longer than the "new" window.');
+
+      const { error } = await supabase
+        .from('crm_pharmacies')
+        .update({
+          new_within_days: newDays,
+          repeat_min_visits: repeatVisits,
+          inactive_after_days: inactiveDays,
+          high_value_threshold: highValue,
+        } as never)
+        .eq('id', pharmacy.id);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pharmacy', pharmacy.id] });
+      // Auto-tags are derived, so every segmented view is now stale.
+      qc.invalidateQueries({ queryKey: ['customers'] });
+      qc.invalidateQueries({ queryKey: ['segment-counts'] });
+      qc.invalidateQueries({ queryKey: ['segment-customers'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      setSavedAt(Date.now());
+      setTimeout(() => setSavedAt(null), 2400);
+    },
+  });
+
+  return (
+    <Card className="p-6">
+      <SectionHeader title={t('settings.seg.heading')} description={t('settings.seg.desc')} canEdit={canEdit} />
+
+      <div className="mt-5 grid gap-4 md:grid-cols-2">
+        <div>
+          <Label>{t('settings.seg.new_days')}</Label>
+          <Input type="number" min={1} max={365} className="font-mono"
+            value={newDays} onChange={(e) => setNewDays(Number(e.target.value) || 0)}
+            disabled={!canEdit || save.isPending} />
+          <p className="mt-1 text-xs text-muted-foreground">{t('settings.seg.new_days_hint')}</p>
+        </div>
+        <div>
+          <Label>{t('settings.seg.repeat_visits')}</Label>
+          <Input type="number" min={2} max={100} className="font-mono"
+            value={repeatVisits} onChange={(e) => setRepeatVisits(Number(e.target.value) || 0)}
+            disabled={!canEdit || save.isPending} />
+          <p className="mt-1 text-xs text-muted-foreground">{t('settings.seg.repeat_visits_hint')}</p>
+        </div>
+        <div>
+          <Label>{t('settings.seg.inactive_days')}</Label>
+          <Input type="number" min={7} max={730} className="font-mono"
+            value={inactiveDays} onChange={(e) => setInactiveDays(Number(e.target.value) || 0)}
+            disabled={!canEdit || save.isPending} />
+          <p className="mt-1 text-xs text-muted-foreground">{t('settings.seg.inactive_days_hint')}</p>
+        </div>
+        <div>
+          <Label>{t('settings.seg.high_value')}</Label>
+          <Input type="number" min={0} step={500} className="font-mono"
+            value={highValue} onChange={(e) => setHighValue(Number(e.target.value) || 0)}
+            disabled={!canEdit || save.isPending} />
+          <p className="mt-1 text-xs text-muted-foreground">{t('settings.seg.high_value_hint')}</p>
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-start gap-2 rounded-md bg-primary/5 p-3 text-xs">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+        <div className="text-muted-foreground">{t('settings.seg.note')}</div>
+      </div>
+
+      {canEdit && (
+        <SectionFooter dirty={dirty} savedAt={savedAt} isPending={save.isPending}
+          isError={save.isError} errorMsg={save.error?.message}
+          onSave={() => save.mutate()}
+          onReset={() => {
+            setNewDays(pharmacy.new_within_days);
+            setRepeatVisits(pharmacy.repeat_min_visits);
+            setInactiveDays(pharmacy.inactive_after_days);
+            setHighValue(pharmacy.high_value_threshold);
+          }}
+        />
+      )}
+    </Card>
   );
 }
 

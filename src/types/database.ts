@@ -34,10 +34,21 @@ export interface Database {
           send_window_end: string;
           rate_limit_per_hour: number;
           bulk_approval_threshold: number;
+          /** Per-pharmacy segment boundaries. Defaults reproduce the values
+           *  that used to be hardcoded in crm_customer_auto_tags. */
+          new_within_days: number;
+          repeat_min_visits: number;
+          inactive_after_days: number;
+          high_value_threshold: number;
           created_at: string;
           updated_at: string;
         };
-        Insert: { name: string; owner_id?: string; phone?: string; address?: string; whatsapp_number?: string; logo_url?: string | null };
+        Insert: {
+          name: string; owner_id?: string; phone?: string; address?: string;
+          whatsapp_number?: string; logo_url?: string | null;
+          new_within_days?: number; repeat_min_visits?: number;
+          inactive_after_days?: number; high_value_threshold?: number;
+        };
         Update: Partial<Database['public']['Tables']['crm_pharmacies']['Insert']>;
       };
       crm_members: {
