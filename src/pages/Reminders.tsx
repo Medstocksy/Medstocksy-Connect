@@ -6,11 +6,13 @@ import {
   MessageSquare, PhoneCall, Smartphone, RefreshCcw, ChevronRight, Send
 } from 'lucide-react';
 import { useActivePharmacy } from '@/contexts/PharmacyContext';
+import { useT } from '@/contexts/LanguageContext';
 import { supabase, type Tables } from '@/lib/supabase';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReminderRuleDialog } from '@/components/crm/ReminderRuleDialog';
+import { SendAllTodayDialog } from '@/components/crm/SendAllTodayDialog';
 import { renderTemplate, cn } from '@/lib/utils';
 
 type Rule = Tables<'crm_reminder_rules'>;
@@ -190,6 +192,8 @@ function ScheduledList({ pharmacyId, statusFilter }: { pharmacyId: string; statu
 }
 
 function TodayList({ pharmacyId }: { pharmacyId: string }) {
+  const t = useT();
+  const [sendAllOpen, setSendAllOpen] = useState(false);
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString();
@@ -240,7 +244,7 @@ function TodayList({ pharmacyId }: { pharmacyId: string }) {
   return (
     <div>
       {/* Summary pills */}
-      <div className="flex gap-3 px-4 py-3 border-b bg-muted/20">
+      <div className="flex items-center gap-3 px-4 py-3 border-b bg-muted/20">
         <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-600">
           <Clock className="h-3.5 w-3.5" /> {pending.length} pending
         </span>
@@ -252,7 +256,18 @@ function TodayList({ pharmacyId }: { pharmacyId: string }) {
             <XCircle className="h-3.5 w-3.5" /> {failed.length} failed
           </span>
         )}
+        {pending.length > 0 && (
+          <Button
+            size="sm"
+            onClick={() => setSendAllOpen(true)}
+            className="ml-auto h-7 gap-1 text-xs"
+          >
+            <Send className="h-3 w-3" /> {t('remall.button')}
+          </Button>
+        )}
       </div>
+
+      <SendAllTodayDialog open={sendAllOpen} onOpenChange={setSendAllOpen} />
       <div className="divide-y">
         {rows.map(r => <ReminderRow key={r.id} row={r} onSend={r.status === 'pending' ? () => markSent.mutate(r.id) : undefined} />)}
       </div>

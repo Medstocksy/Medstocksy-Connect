@@ -559,6 +559,17 @@ export const translations = {
     'rem.timing.months': 'Months',
     'rem.timing.custom': 'Custom date',
 
+    // ── Send all today's reminders ──
+    'remall.button': 'Send all today',
+    'remall.title': "Send today's reminders",
+    'remall.subtitle': 'Send every reminder still pending for today, one after another.',
+    'remall.queued': 'ready to send',
+    'remall.send_auto': 'Send all {n}',
+    'remall.skipped_optout': '{n} skipped — opted out of WhatsApp.',
+    'remall.manual_hint': 'Hit Send in WhatsApp, then come back and continue.',
+    'remall.failed': '{n} could not be sent. They stay pending, so you can retry.',
+    'remall.stopped_rate_limit': 'Stopped at your hourly send limit. The rest stay pending — try again later.',
+
     // ── Templates ──
     'templates.title': 'Message templates',
     'templates.tag_prebuilt': 'PRE-BUILT',
@@ -1282,6 +1293,17 @@ export const translations = {
     'rem.timing.days': 'दिन',
     'rem.timing.months': 'महीने',
     'rem.timing.custom': 'कस्टम तारीख़',
+
+    // ── आज के सभी रिमाइंडर भेजें ──
+    'remall.button': 'आज के सभी भेजें',
+    'remall.title': 'आज के रिमाइंडर भेजें',
+    'remall.subtitle': 'आज के सभी बाक़ी रिमाइंडर एक-एक करके भेजें।',
+    'remall.queued': 'भेजने के लिए तैयार',
+    'remall.send_auto': 'सभी {n} भेजें',
+    'remall.skipped_optout': '{n} छोड़े गए — WhatsApp से ऑप्ट-आउट।',
+    'remall.manual_hint': 'WhatsApp में Send दबाएँ, फिर वापस आकर आगे बढ़ें।',
+    'remall.failed': '{n} नहीं भेजे जा सके। वे बाक़ी हैं, आप दोबारा कोशिश कर सकते हैं।',
+    'remall.stopped_rate_limit': 'आपकी प्रति-घंटा सीमा पर रुक गए। बाक़ी लंबित हैं — बाद में कोशिश करें।',
 
     // ── Templates ──
     'templates.title': 'संदेश टेम्पलेट',
