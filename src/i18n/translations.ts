@@ -658,8 +658,11 @@ export const translations = {
     'compose.rate_blocked': 'Hourly cap reached. Send queues automatically — try again in a few minutes.',
 
     // ── Errors / fallback ──
+    'error.no_connection.title': 'We can\'t connect right now',
+    'error.no_connection.desc': 'Medstocksy Connect couldn\'t reach its server, so your data can\'t be loaded. Nothing has been lost. Please try again in a moment.',
+    'error.contact_admin': 'If this keeps happening, please contact your administrator.',
     'error.no_pharmacy.title': 'Couldn\'t load your pharmacy',
-    'error.no_pharmacy.desc': 'The membership query failed. Most often this means the SQL migration / patches haven\'t been applied to the Supabase project yet, or the schema cache is stale.',
+    'error.no_pharmacy.desc': 'We couldn\'t load your pharmacy\'s details just now. Nothing has been lost — please try again.',
     'error.404.title': 'Page not found',
     'error.404.desc': 'The page you\'re looking for doesn\'t exist or has moved.',
     'error.404.cta': 'Back to dashboard',
@@ -1400,8 +1403,11 @@ export const translations = {
     'compose.rate_blocked': 'घंटे की सीमा पूरी। सेंड क़तार में जुड़ गया — कुछ मिनट बाद कोशिश करें।',
 
     // ── Errors / fallback ──
+    'error.no_connection.title': 'अभी कनेक्ट नहीं हो पा रहा',
+    'error.no_connection.desc': 'Medstocksy Connect अपने सर्वर तक नहीं पहुँच सका, इसलिए आपका डेटा लोड नहीं हो पाया। कुछ भी नहीं खोया है। कृपया थोड़ी देर बाद फिर कोशिश करें।',
+    'error.contact_admin': 'अगर यह बार-बार हो रहा है, तो कृपया अपने एडमिन से संपर्क करें।',
     'error.no_pharmacy.title': 'फ़ार्मेसी लोड नहीं हो सकी',
-    'error.no_pharmacy.desc': 'सदस्यता क्वेरी विफल हुई। प्रायः इसका मतलब है कि SQL माइग्रेशन / पैच अभी Supabase प्रोजेक्ट में लागू नहीं हुए हैं या स्कीमा कैश पुराना है।',
+    'error.no_pharmacy.desc': 'अभी आपकी फ़ार्मेसी की जानकारी लोड नहीं हो सकी। कुछ भी नहीं खोया है — कृपया फिर कोशिश करें।',
     'error.404.title': 'पेज नहीं मिला',
     'error.404.desc': 'जो पेज आप ढूँढ रहे हैं वो मौजूद नहीं है या स्थानांतरित हो गया।',
     'error.404.cta': 'डैशबोर्ड पर वापस',

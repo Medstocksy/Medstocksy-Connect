@@ -5,6 +5,7 @@ import { PharmacyProvider, usePharmacy } from '@/contexts/PharmacyContext';
 import { useT } from '@/contexts/LanguageContext';
 import { Layout } from '@/components/layout/Layout';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AppErrorScreen } from '@/components/layout/AppErrorScreen';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 import Dashboard from '@/pages/Dashboard';
@@ -56,21 +57,17 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 function PharmacyLoadError({ error }: { error: Error }) {
   const t = useT();
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6">
-      <div className="max-w-md space-y-4 rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-sm">
-        <h1 className="text-base font-semibold text-destructive">{t('error.no_pharmacy.title')}</h1>
-        <p className="text-muted-foreground">{t('error.no_pharmacy.desc')}</p>
-        <pre className="overflow-x-auto rounded bg-background p-3 font-mono text-xs">
-          {error.message}
-        </pre>
-        <button
-          onClick={() => window.location.reload()}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-        >
-          {t('btn.reload')}
-        </button>
-      </div>
-    </div>
+    <AppErrorScreen
+      title={t('error.no_pharmacy.title')}
+      description={t('error.no_pharmacy.desc')}
+      // The raw message used to render for everyone. It is a Postgres/PostgREST
+      // error - meaningless to pharmacy staff, essential to whoever debugs it.
+      devDetail={
+        `${error.message}\n\n` +
+        'Usually means the SQL migrations have not been applied to this Supabase\n' +
+        'project, or the schema cache is stale.'
+      }
+    />
   );
 }
 
@@ -141,47 +138,31 @@ function AppShell() {
   );
 }
 
-/**
- * Shown when the Supabase env vars are missing. Deliberately plain: it must
- * render without Supabase, without auth, and without any translated string,
- * because none of those are available when configuration is absent.
- */
-function SupabaseSetupNotice() {
+/** Shown when the app cannot reach its backend at all. The user gets a plain
+ *  "we can't connect" message; the .env specifics are dev-only detail. */
+function ConnectionErrorScreen() {
+  const t = useT();
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6">
-      <div className="max-w-xl space-y-4 rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-sm">
-        <h1 className="text-base font-semibold text-destructive">Supabase is not configured</h1>
-        <p className="text-muted-foreground">
-          This app needs Supabase credentials to start. Create a{' '}
-          <code className="rounded bg-background px-1 py-0.5 font-mono text-xs">.env</code>{' '}
-          file in the project root with:
-        </p>
-        <pre className="overflow-x-auto rounded bg-background p-3 font-mono text-xs">
-{`VITE_SUPABASE_URL=https://<your-project>.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=<your anon / publishable key>`}
-        </pre>
-        <p className="text-muted-foreground">
-          Both values are in your Supabase dashboard under{' '}
-          <strong>Project Settings → API</strong>. Use the same project as the
-          Medstocksy inventory app so the login session is shared. Restart{' '}
-          <code className="rounded bg-background px-1 py-0.5 font-mono text-xs">npm run dev</code>{' '}
-          afterwards — Vite only reads .env at startup.
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-        >
-          Reload
-        </button>
-      </div>
-    </div>
+    <AppErrorScreen
+      title={t('error.no_connection.title')}
+      description={t('error.no_connection.desc')}
+      devDetail={
+        'Supabase environment variables are missing.\n\n' +
+        'Create a .env file in the project root:\n' +
+        '  VITE_SUPABASE_URL=https://<your-project>.supabase.co\n' +
+        '  VITE_SUPABASE_PUBLISHABLE_KEY=<anon / publishable key>\n\n' +
+        'Both are in Supabase → Project Settings → API. Use the same project as\n' +
+        'the inventory app so the login session is shared. Restart the dev server\n' +
+        'afterwards — Vite only reads .env at startup.'
+      }
+    />
   );
 }
 
 export default function App() {
   // Checked before the providers mount: AuthProvider immediately calls
   // Supabase, so without config it would spin on a loader forever.
-  if (!isSupabaseConfigured) return <SupabaseSetupNotice />;
+  if (!isSupabaseConfigured) return <ConnectionErrorScreen />;
 
   return (
     <AuthProvider>
